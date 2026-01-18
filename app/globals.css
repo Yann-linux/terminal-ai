@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+@keyframes ta-enter {
+  from {
+    opacity: var(--ta-enter-opacity, 0);
+    transform:
+      translate3d(var(--ta-enter-translate-x, 0), var(--ta-enter-translate-y, 0), 0)
+      scale3d(var(--ta-enter-scale, 1), var(--ta-enter-scale, 1), 1);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+.animate-in {
+  --ta-enter-opacity: 0;
+  --ta-enter-translate-x: 0;
+  --ta-enter-translate-y: 0;
+  --ta-enter-scale: 1;
+  animation-name: ta-enter;
+  animation-duration: var(--ta-duration, 300ms);
+  animation-timing-function: var(--ta-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  animation-fill-mode: both;
+}
+
+.fade-in {
+  --ta-enter-opacity: 0;
+}
+
+.slide-in-from-bottom-6 {
+  --ta-enter-translate-y: 1.5rem;
+}
+
+.slide-in-from-left-4 {
+  --ta-enter-translate-x: -1rem;
+}
+
+.slide-in-from-top-2 {
+  --ta-enter-translate-y: -0.5rem;
+}
+
+.slide-in-from-top-4 {
+  --ta-enter-translate-y: -1rem;
+}
+
+.duration-300 {
+  --ta-duration: 300ms;
+}
+
+.duration-500 {
+  --ta-duration: 500ms;
+}
+
+.duration-800 {
+  --ta-duration: 800ms;
+}
+
+.ease-out {
+  --ta-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ease-in-out {
+  --ta-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
