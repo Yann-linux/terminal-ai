@@ -1,5 +1,3 @@
-import HomeClient from "./ui/HomeClient";
-
 export default function Page() {
-  return <HomeClient />;
+  return <h1>IT WORKS</h1>
 }
