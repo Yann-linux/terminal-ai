@@ -35,8 +35,8 @@ export default function AdvancedExplanation({ command, glossary, explanation, ex
   const uniq = (arr: string[]) => Array.from(new Set(arr));
 
   return (
-    <div className="advanced-mode mt-4 p-6 bg-white text-slate-900 rounded-xl overflow-hidden border border-slate-200 animate-in fade-in slide-in-from-top-2 duration-300">
-      <div className="space-y-5">
+    <div className="advanced-mode mt-4 p-4 bg-white text-slate-900 rounded-xl overflow-hidden border border-slate-200 animate-in fade-in slide-in-from-top-2 duration-300">
+      <div className="space-y-4">
         {(explanation || example || risk) && (
           <div className="bg-blue-50/40 border border-blue-100 rounded-xl p-4">
             <div className="flex items-start justify-between gap-3">
@@ -49,8 +49,6 @@ export default function AdvancedExplanation({ command, glossary, explanation, ex
                 </span>
               )}
             </div>
-
-            {explanation && <p className="mt-3 text-sm text-slate-700 leading-relaxed">{explanation}</p>}
 
             {example && (
               <div className="mt-3 text-sm text-slate-700">

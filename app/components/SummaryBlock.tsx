@@ -40,7 +40,7 @@ export default function SummaryBlock({
   return (
     <div className="max-w-5xl mx-auto space-y-3">
       <motion.div
-        className="bg-blue-50/50 border border-blue-100 rounded-xl p-6"
+        className="bg-blue-50/50 border border-blue-100 rounded-xl p-4"
         animate={dangerLevel === 'danger' ? dangerHalo : undefined}
         transition={dangerLevel === 'danger' ? { duration: 2.2, repeat: Infinity, ease: 'easeInOut' } : undefined}
       >

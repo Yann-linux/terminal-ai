@@ -95,6 +95,15 @@ const [isSidebarOpen, setIsSidebarOpen] = useState(true);  // Gestion sidebar (m
 
 ---
 
+## 🤖 Ajout du système de gamification XP
+
+Une nouvelle fonctionnalité s'intègre à `handleCommand()` :
+- Appel au point final `/api/commands/validate` dès que la commande finale est calculée.
+- Ce mécanisme repose sur une fonction PostgreSQL stockée (`validatecommand`) qui met à jour les tables `user_commands` et `user_progress`.
+- Le panneau latéral `<SlidingInventoryPanel />` (injecté dans `app/layout.tsx`) expose l'XP, le niveau et les commandes découvertes/validées en temps réel.
+
+---
+
 ## 📦 Prochaines Étapes Optionnelles
 
 1. Extraire les blocs en composants séparés (`<CommandBlock />`, `<UnderstandingBlock />`, etc.)

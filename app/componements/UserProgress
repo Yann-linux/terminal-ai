@@ -1,0 +1,50 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { supabase } from '../../lib/supabase';
+
+export default function UserProgress() {
+  const [progress, setProgress] = useState(null);
+
+  const fetchProgress = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data, error } = await supabase
+      .from('user_progress')
+      .select('*')
+      .eq('user_id', user.id)
+      .single();
+
+    if (error) console.error('Erreur fetch progress:', error.message);
+    else setProgress(data);
+  };
+
+  const addXP = async (amount) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { error } = await supabase
+      .from('user_progress')
+      .update({ xp: supabase.raw('xp + ?', [amount]) })
+      .eq('user_id', user.id);
+
+    if (error) console.error('Erreur update XP:', error.message);
+    else fetchProgress();
+  };
+
+  useEffect(() => {
+    fetchProgress();
+  }, []);
+
+  if (!progress) return <p>Chargement...</p>;
+
+  return (
+    <div>
+      <p>XP: {progress.xp}</p>
+      <p>Level: {progress.level}</p>
+      <p>Streak: {progress.streak}</p>
+      <button onClick={() => addXP(10)}>Ajouter 10 XP</button>
+    </div>
+  );
+}

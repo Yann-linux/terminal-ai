@@ -1,5 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { useRouter } from 'next/navigation';
 
 import { AnimatePresence, motion, Variants } from 'framer-motion';
 
@@ -8,7 +10,9 @@ import CommandResultCard from '../components/CommandResultCard';
 import SummaryBlock, { type DangerLevel } from '../components/SummaryBlock';
 import AdvancedExplanation from '../components/AdvancedExplanation';
 import HistorySidebar from '../components/HistorySidebar';
+import ProposeCommand from '../components/ProposeCommand';
 import { v4 as uuidv4 } from 'uuid';
+import { supabase } from '../../lib/supabase';
 
 
 const LINUX_GLOSSARY: Record<string, string> = {
@@ -25,7 +29,27 @@ const LINUX_GLOSSARY: Record<string, string> = {
   "-x": "Extraire",
   "-v": "Mode détaillé (Verbose)",
   "-z": "Compression gzip",
-  "-f": "Fichier spécifié"
+  "-f": "Fichier spécifié",
+  "cd": "Changer le répertoire courant",
+  "mkdir": "Créer un nouveau dossier",
+  "rmdir": "Supprimer un dossier vide",
+  "touch": "Créer un fichier vide ou mettre à jour sa date",
+  "cp": "Copier des fichiers/répertoires",
+  "mv": "Déplacer/renommer des fichiers",
+  "cat": "Afficher le contenu du fichier",
+  "less": "Navigation dans un fichier page par page",
+  "head": "Voir les premières lignes d'un fichier",
+  "tail": "Voir les dernières lignes d'un fichier",
+  "find": "Trouver des fichiers dans l'arborescence",
+  "echo": "Afficher du texte",
+  "chown": "Changer le propriétaire d'un fichier",
+  "ps": "Lister les processus en cours",
+  "top": "Montrer l'utilisation du système en temps réel",
+  "df": "Afficher l'espace disque disponible",
+  "du": "Afficher l'occupation d'espace disque",
+  "man": "Afficher le manuel d'une commande",
+  "history": "Afficher l'historique des commandes",
+  "ssh": "Se connecter à distance sur un autre hôte"
 };
 
 export default function HomeClient() {
@@ -45,9 +69,11 @@ export default function HomeClient() {
     isAdvancedMode?: boolean;
     hasSearched?: boolean;
     isEasterEgg?: boolean;
+    isProposed?: boolean;
   };
 
   // === ÉTATS MÉTIER ===
+  const [user, setUser] = useState<User | null>(null); // Persistence enabled only for authenticated users
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<ResultItem>(
     { id: '', query: '', command: '', reasoning: '', explanation: '', example: '' }
@@ -58,23 +84,81 @@ export default function HomeClient() {
   const [copied, setCopied] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [focusedWordIndex, setFocusedWordIndex] = useState<number | null>(null);
+  const [proposeModalOpen, setProposeModalOpen] = useState(false);
+  const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [dynamicGlossary, setDynamicGlossary] = useState<Record<string, string>>(LINUX_GLOSSARY);
 
   const queueRef = useRef("");
   const fullTextRef = useRef("");
   const isAnimatingRef = useRef(false);
+  const router = useRouter();
+
+  // Redirection automatique si pas d'utilisateur connecté et chargement de l'historique
+  useEffect(() => {
+    const checkUserAndLoadHistory = async () => {
+      try {
+        const { data } = await supabase.auth.getUser();
+        const currentUser = data?.user ?? null;
+        
+        if (!currentUser) {
+          // Pas connecté: on ne redirige plus automatiquement, on utilisera
+          // le fallback localStorage (voir effet suivant) pour permettre
+          // l'utilisation anonyme de la page d'accueil.
+          return;
+        }
+
+        // Utilisateur connecté: charger depuis Supabase
+        setUser(currentUser);
+        
+        // Persistence enabled only for authenticated users
+        const { data: historyData, error } = await supabase
+          .from('command_history')
+          .select('id, command, response, created_at')
+          .eq('user_id', currentUser.id)
+          .order('created_at', { ascending: true });
+
+        if (error) {
+          console.error('Erreur lors du chargement de l\'historique Supabase:', error);
+          // Fallback: utiliser localStorage si la requête échoue
+          const savedHistory = localStorage.getItem('terminal-history');
+          if (savedHistory) setHistory(JSON.parse(savedHistory));
+        } else if (historyData && historyData.length > 0) {
+          // Convertir les données Supabase au format ResultItem
+          type CommandHistoryRow = { id?: string; command?: string; response?: string };
+          const formattedHistory: ResultItem[] = (historyData as CommandHistoryRow[]).map((item) => ({
+            id: item.id || `hist-${Math.random()}`,
+            query: '',
+            command: item.command || '',
+            reasoning: '',
+            explanation: item.response || '',
+            example: '',
+          }));
+          setHistory(formattedHistory.slice(-15)); // Garder les 15 dernières entrées
+        }
+      } catch (e) {
+        console.error('Erreur lors de la vérification utilisateur:', e);
+        // en cas d'erreur, on n'essaye pas de rediriger ; l'utilisateur pourra interagir
+      }
+    };
+    
+    checkUserAndLoadHistory();
+  }, [router]);
 
   // Chargement initial (Historique + Favoris + Glossaire Appris)
+  // Pour l'historique: si user n'est pas null, c'est déjà chargé depuis Supabase,
+  // sinon on charge depuis localStorage (utilisateurs non connectés)
   useEffect(() => {
-    const savedHistory = localStorage.getItem('terminal-history');
+    if (!user) {
+      const savedHistory = localStorage.getItem('terminal-history');
+      if (savedHistory) setHistory(JSON.parse(savedHistory));
+    }
     const savedFavs = localStorage.getItem('terminal-favorites');
     const savedGlossary = localStorage.getItem('terminal-learned-glossary');
-    if (savedHistory) setHistory(JSON.parse(savedHistory));
     if (savedFavs) setFavorites(JSON.parse(savedFavs));
     if (savedGlossary) {
       setDynamicGlossary(prev => ({ ...prev, ...JSON.parse(savedGlossary) }));
     }
-  }, []);
+  }, [user]);
 
   // Sauvegarde automatique des favoris quand ils changent
   useEffect(() => {
@@ -98,7 +182,7 @@ export default function HomeClient() {
           reasoning: "Commande partagée via un lien direct.",
           explanation: "Cette commande vous a été transmise. Vous pouvez l'exécuter ou la modifier selon vos besoins."
         });
-      } catch (e) {
+      } catch {
         console.error("Erreur lors du décodage du partage");
       }
     }
@@ -126,7 +210,7 @@ export default function HomeClient() {
       });
       setHistory((prev) => {
         const updated = [item, ...prev.filter((h) => keyFor(h) !== itemKey)].slice(0, 15);
-        localStorage.setItem('terminal-history', JSON.stringify(updated));
+        if (!user) localStorage.setItem('terminal-history', JSON.stringify(updated));
         return updated;
       });
       return;
@@ -140,7 +224,17 @@ export default function HomeClient() {
     });
     setHistory((prev) => {
       const updated = prev.filter((h) => keyFor(h) !== itemKey);
-      localStorage.setItem('terminal-history', JSON.stringify(updated));
+      if (!user) localStorage.setItem('terminal-history', JSON.stringify(updated));
+      else {
+        // Persistence enabled only for authenticated users
+        (async () => {
+          const { error } = await supabase
+            .from('command_history')
+            .delete()
+            .eq('id', item.id);
+          if (error) console.error('Erreur lors de la suppression pour favoris:', error);
+        })();
+      }
       return updated;
     });
   };
@@ -167,14 +261,56 @@ export default function HomeClient() {
     e.stopPropagation();
     const newHistory = history.filter(item => item.id !== id);
     setHistory(newHistory);
-    localStorage.setItem('terminal-history', JSON.stringify(newHistory));
+    if (!user) {
+      localStorage.setItem('terminal-history', JSON.stringify(newHistory));
+    } else {
+      // Persistence enabled only for authenticated users
+      (async () => {
+        const { error } = await supabase
+          .from('command_history')
+          .delete()
+          .eq('id', id);
+        if (error) console.error('Erreur lors de la suppression:', error);
+      })();
+    }
   };
 
   const clearHistory = () => {
     const ok = window.confirm("Vider tout l'historique ?");
     if (!ok) return;
     setHistory([]);
-    localStorage.setItem('terminal-history', JSON.stringify([]));
+    if (!user) {
+      localStorage.setItem('terminal-history', JSON.stringify([]));
+    } else {
+      // Persistence enabled only for authenticated users
+      (async () => {
+        const { error } = await supabase
+          .from('command_history')
+          .delete()
+          .eq('user_id', user.id);
+        if (error) console.error('Erreur lors du vidage:', error);
+      })();
+    }
+  };
+
+  const saveCommandToSupabase = async (command: string, response: string, userId: string) => {
+    try {
+      const { error } = await supabase
+        .from('command_history')
+        .insert([
+          {
+            user_id: userId,
+            command: command,
+            response: response,
+          }
+        ]);
+      
+      if (error) {
+        console.error('Erreur lors de la sauvegarde dans Supabase:', error);
+      }
+    } catch (err) {
+      console.error('Exception lors de la sauvegarde dans Supabase:', err);
+    }
   };
 
   const getCommandRisk = (cmd: string) => {
@@ -277,7 +413,7 @@ export default function HomeClient() {
       const isFav = favorites.some((f) => keyFor(f) === itemKey);
       if (isFav) {
         const updated = prev.filter((h) => keyFor(h) !== itemKey);
-        localStorage.setItem('terminal-history', JSON.stringify(updated));
+        if (!user) localStorage.setItem('terminal-history', JSON.stringify(updated));
         return updated;
       }
 
@@ -285,14 +421,20 @@ export default function HomeClient() {
         newResult,
         ...prev.filter((h) => keyFor(h) !== itemKey),
       ].slice(0, 15);
-      localStorage.setItem('terminal-history', JSON.stringify(updated));
+      if (!user) localStorage.setItem('terminal-history', JSON.stringify(updated));
       return updated;
     });
 
     try {
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
         body: JSON.stringify({ query: commandValue }),
       });
 
@@ -325,7 +467,7 @@ export default function HomeClient() {
             const isFav = favorites.some((f) => keyFor(f) === itemKey);
             if (isFav) {
               const updated = prev.filter((h) => keyFor(h) !== itemKey);
-              localStorage.setItem('terminal-history', JSON.stringify(updated));
+              if (!user) localStorage.setItem('terminal-history', JSON.stringify(updated));
               return updated;
             }
 
@@ -333,7 +475,29 @@ export default function HomeClient() {
               finalResult,
               ...prev.filter((h) => keyFor(h) !== itemKey),
             ].slice(0, 15);
-            localStorage.setItem('terminal-history', JSON.stringify(updated));
+            if (!user) localStorage.setItem('terminal-history', JSON.stringify(updated));
+            
+            // Persistence enabled only for authenticated users
+            if (user) {
+              saveCommandToSupabase(finalResult.command, finalResult.explanation, user.id);
+
+              // validation XP gamification
+              (async () => {
+                try {
+                  const resp = await fetch('/api/commands/validate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ command: finalResult.command }),
+                  });
+                  const json = await resp.json();
+                  // ignore success or already discovered; could display badge later
+                  if (json.error) console.warn('XP validation error', json.error);
+                } catch (e) {
+                  console.error('Error validating XP', e);
+                }
+              })();
+            }
+            
             return updated;
           });
         }
@@ -427,7 +591,9 @@ export default function HomeClient() {
               localStorage.setItem('terminal-learned-glossary', JSON.stringify(updated));
               return updated;
             });
-          } catch (e) { /* En attente de la fin du JSON */ }
+          } catch {
+            /* En attente de la fin du JSON */
+          }
         }
 
         setResult(prev => ({
@@ -489,11 +655,51 @@ export default function HomeClient() {
         getDangerLevel={(cmd) => getCommandRisk(cmd).level}
         onNewSearch={resetChat}
         onSurprise={surpriseMe}
+        onOpenProposeCommand={() => setProposeModalOpen(true)}
         loading={loading}
+        user={user}
       />
 
       {/* === 2. MAIN : Contenu principal === */}
       <main className="flex-1 flex flex-col relative max-h-screen overflow-hidden bg-slate-50">
+        {/* Top action buttons: S'inscrire / Se connecter ou info utilisateur */}
+        <div className="px-6 md:px-12 pt-4 flex justify-end gap-3">
+          {user ? (
+            <div className="flex items-center gap-3 px-4 py-2 bg-white border border-slate-200 rounded-xl">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                  {user.email?.charAt(0).toUpperCase()}
+                </div>
+                <span className="text-sm font-medium text-slate-700 truncate max-w-32">{user.email}</span>
+              </div>
+              <button
+                onClick={async () => {
+                  await supabase.auth.signOut();
+                  window.location.reload();
+                }}
+                className="px-3 py-1 text-xs bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                title="Se déconnecter"
+              >
+                Déconnexion
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                onClick={() => router.push('/signup')}
+                className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                S&apos;inscrire
+              </button>
+              <button
+                onClick={() => router.push('/login')}
+                className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:opacity-95 transition-opacity"
+              >
+                Se connecter
+              </button>
+            </>
+          )}
+        </div>
         {hasGenerated && (
           <div className="px-6 md:px-12 pt-6">
             <div className="max-w-4xl mx-auto w-full flex items-center justify-between">
@@ -654,15 +860,37 @@ export default function HomeClient() {
             {/* === INPUT ZONE : Positionnée dynamiquement === */}
             <SearchForm query={query} setQuery={setQuery} loading={loading} onSubmit={handleSubmit} />
 
-            {/* === DISCLAIMER : Sécurisation === */}
-            <div className="mt-6 p-4 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900">
-              <p className="font-semibold mb-2">⚠️ Avertissement important</p>
-              <ul className="space-y-1 text-amber-800">
-                <li>• <strong>Outil informatif</strong> : Cette application fournit des explications générales sur les commandes Linux.</li>
-                <li>• <strong>Documentation officielle</strong> : Consultez toujours la documentation officielle (man pages, docs officielles) avant d'exécuter des commandes.</li>
-                <li>• <strong>Responsabilité</strong> : Vous êtes seul responsable de l'exécution des commandes. Testez en environnement sûr d'abord.</li>
-              </ul>
+            {/* === DISCLAIMER TOGGLER === */}
+            <div className="mt-4 flex justify-center">
+              <button
+                onClick={() => setShowDisclaimer((v) => !v)}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
+              >
+                {showDisclaimer ? 'Masquer les avertissements' : 'Afficher les avertissements'}
+              </button>
             </div>
+
+            {showDisclaimer && (
+              <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900">
+                <p className="font-semibold mb-2">⚠️ Avertissement important</p>
+                <ul className="space-y-1 text-amber-800">
+                  <li>• <strong>Outil informatif</strong> : Cette application fournit des explications générales sur les commandes Linux.</li>
+                  <li>• <strong>Documentation officielle</strong> : Consultez toujours la documentation officielle (man pages, docs officielles) avant d&apos;exécuter des commandes.</li>
+                  <li>• <strong>Responsabilité</strong> : Vous êtes seul responsable de l&apos;exécution des commandes. Testez en environnement sûr d&apos;abord.</li>
+                </ul>
+              </div>
+            )}
+
+            <ProposeCommand
+              isOpen={proposeModalOpen}
+              onOpen={() => setProposeModalOpen(true)}
+              onClose={() => setProposeModalOpen(false)}
+              onSuccess={(message, command) => {
+                // Ne pas injecter les propositions utilisateur dans l’historique principal.
+                // Les commandes en bibliothèque doivent être uniquement celles générées par l’AI.
+                // Si besoin, on peut stocker séparément la liste des propositions.
+              }}
+            />
           </div>
         </div>
         )}

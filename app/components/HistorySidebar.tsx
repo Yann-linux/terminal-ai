@@ -3,6 +3,8 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { DangerLevel } from './SummaryBlock';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '../../lib/supabase';
 
 type ResultItem = {
   id: string;
@@ -12,6 +14,7 @@ type ResultItem = {
   explanation: string;
   example?: string;
   isEasterEgg?: boolean;
+  isProposed?: boolean;
 };
 
 type Props = {
@@ -25,7 +28,9 @@ type Props = {
   onSelect: (item: ResultItem) => void;
   onDeleteHistoryItem: (id: string, e: React.MouseEvent) => void;
   onClearHistory: () => void;
+  onOpenProposeCommand: () => void;
   getDangerLevel: (command: string) => DangerLevel;
+  user: User | null;
 };
 
 const badgeFor = (level: DangerLevel) => {
@@ -39,6 +44,7 @@ export default function HistorySidebar({
   onToggleOpen,
   onNewSearch,
   onSurprise,
+  onOpenProposeCommand,
   loading,
   history,
   favorites,
@@ -46,6 +52,7 @@ export default function HistorySidebar({
   onDeleteHistoryItem,
   onClearHistory,
   getDangerLevel,
+  user,
 }: Props) {
   const isFavorited = React.useCallback(
     (item: { id: string; command: string; query: string }) =>
@@ -76,6 +83,31 @@ export default function HistorySidebar({
             </button>
           </div>
 
+          {user && (
+            <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white text-sm font-bold">
+                    {user.email?.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="text-sm">
+                    <div className="font-medium text-slate-900 truncate max-w-32">{user.email}</div>
+                  </div>
+                </div>
+                <button
+                  onClick={async () => {
+                    await supabase.auth.signOut();
+                    window.location.reload(); // Recharger la page après déconnexion
+                  }}
+                  className="px-3 py-1 text-xs bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                  title="Se déconnecter"
+                >
+                  Déconnexion
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-2 mb-5">
             <button
               onClick={onNewSearch}
@@ -90,6 +122,12 @@ export default function HistorySidebar({
               className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-slate-700 hover:bg-slate-50 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200"
             >
               Surprendre
+            </button>
+            <button
+              onClick={onOpenProposeCommand}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-purple-50 border border-purple-200 rounded-xl text-[10px] font-black uppercase tracking-widest text-purple-700 hover:bg-purple-100 transition-all active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-200"
+            >
+              Proposer une commande
             </button>
           </div>
 
@@ -131,13 +169,15 @@ export default function HistorySidebar({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto space-y-2 custom-scrollbar">
-              {history.map((hist) => {
-                const badge = badgeFor(getDangerLevel(hist.command || ''));
-                const fav = isFavorited({ id: hist.id, command: hist.command || '', query: hist.query || '' });
-                return (
-                  <motion.div
-                    key={hist.id}
-                    onClick={() => onSelect(hist)}
+              {history
+                .filter((hist) => !hist.isProposed)
+                .map((hist, index) => {
+                  const badge = badgeFor(getDangerLevel(hist.command || ''));
+                  const fav = isFavorited({ id: hist.id, command: hist.command || '', query: hist.query || '' });
+                  return (
+                    <motion.div
+                      key={`${hist.id}-${index}`}
+                      onClick={() => onSelect(hist)}
                     layout
                     initial={false}
                     animate={
@@ -152,7 +192,7 @@ export default function HistorySidebar({
                           }
                     }
                     transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                    className="px-3 py-2 border rounded-xl cursor-pointer group transition-colors hover:bg-slate-50"
+                    className="relative px-3 py-2 border rounded-xl cursor-pointer group transition-colors hover:bg-slate-50"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <code className="text-[13px] font-mono text-slate-700 group-hover:text-blue-700 transition-colors truncate block">
@@ -160,7 +200,17 @@ export default function HistorySidebar({
                       </code>
                       <div className="flex items-center gap-2 shrink-0">
                         {fav && <span className="text-blue-600 text-xs" title="Favori">★</span>}
-                        <span className={`px-2 py-0.5 rounded-full border text-[9px] font-bold uppercase tracking-[0.14em] ${badge.cls}`}>{badge.label}</span>
+                        <button
+                          type="button"
+                          className={`w-2 h-2 rounded-full ${
+                            badge.label === 'Danger'
+                              ? 'bg-red-500'
+                              : badge.label === 'Attention'
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-500'
+                          }`}
+                          title={badge.label}
+                        />
                         <button
                           onClick={(e) => onDeleteHistoryItem(hist.id, e)}
                           className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
